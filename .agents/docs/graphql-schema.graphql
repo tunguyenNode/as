@@ -1,0 +1,905 @@
+# ============================================================
+# LENFUL POD — GraphQL Schema (SDL)
+# Version: 1.0.0 | 2026-04-27
+# ============================================================
+
+# ── Directives ───────────────────────────────────────────────
+directive @auth on FIELD_DEFINITION | OBJECT
+directive @hasRole(role: UserRole!) on FIELD_DEFINITION
+directive @hasPermission(permission: StaffPermission!) on FIELD_DEFINITION
+
+# ── Custom Scalars ────────────────────────────────────────────
+scalar UUID
+scalar DateTime
+scalar JSON
+scalar Upload
+scalar Decimal
+
+# ── Enums ─────────────────────────────────────────────────────
+
+enum UserRole { SELLER ADMIN }
+
+enum PlatformType { SHOPIFY AMAZON TIKTOK WOOCOMMERCE ETSY MANUAL }
+
+enum DesignType { DTG EMB TWO_D THREE_D }
+
+enum StockStatus { IN_STOCK OUT_OF_STOCK DISCONTINUED }
+
+enum DesignStatus { PENDING_REVIEW APPROVED REJECTED }
+
+enum DesignFileType { MOCKUP DESIGN EMB BLUEPRINT }
+
+enum OrderStatus {
+  PENDING PROCESSING PRINTED SHIPPING
+  DELIVERED CANCELLED DISPUTED REFUNDED RESENT
+}
+
+enum PaymentStatus { UNPAID PAID REFUNDED }
+
+enum ShippingMethod {
+  STANDARD GROUND EXPRESS THREE_DAYS
+  SPECIAL PLATFORM SELLER US_ISLAND
+}
+
+enum PaymentMethod { STRIPE PAYPAL BANK_TRANSFER ACB_QR }
+
+enum TransactionType { TOPUP PAYMENT REFUND }
+
+enum TransactionStatus { PENDING COMPLETED FAILED }
+
+enum WalletMovementType { CREDIT DEBIT }
+
+enum StaffPermission {
+  READ_ORDERS READ_FULFILLMENTS READ_CUSTOMERS READ_DESIGNS READ_WALLET
+}
+
+enum NotificationType {
+  ORDER_STATUS_CHANGED DESIGN_REVIEWED WALLET_TOPUP_SUCCESS
+  SYSTEM_ANNOUNCEMENT HOLIDAY_NOTICE PRICE_PROMOTION
+}
+
+enum DisputeReason { NOT_RECEIVED WRONG_ITEM DAMAGED QUALITY_ISSUE }
+
+enum DisputeStatus { OPEN UNDER_REVIEW RESOLVED REJECTED }
+
+enum DisputeResolution { REFUNDED RESENT NO_ACTION }
+
+enum ExportType { ORDERS_CSV DESIGNS_CSV TRANSACTIONS_CSV REVENUE_REPORT }
+
+enum ExportStatus { QUEUED PROCESSING READY FAILED }
+
+enum RevenueGroupBy { DAY WEEK MONTH }
+
+# ── Pagination ────────────────────────────────────────────────
+
+type PageInfo {
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+  startCursor: String
+  endCursor: String
+  totalCount: Int!
+}
+
+input PaginationInput {
+  first: Int
+  after: String
+  last: Int
+  before: String
+}
+
+# ── Address ───────────────────────────────────────────────────
+
+type Address {
+  firstName: String
+  lastName: String
+  company: String
+  address1: String!
+  address2: String
+  city: String!
+  province: String
+  zip: String!
+  country: String!
+  phone: String
+}
+
+input AddressInput {
+  firstName: String
+  lastName: String
+  company: String
+  address1: String!
+  address2: String
+  city: String!
+  province: String
+  zip: String!
+  country: String!
+  phone: String
+}
+
+# ── Error Types ───────────────────────────────────────────────
+
+type FieldError { field: String! message: String! }
+
+type ValidationError {
+  code: String!
+  message: String!
+  fieldErrors: [FieldError!]!
+}
+
+type InsufficientBalanceError {
+  code: String!
+  message: String!
+  currentBalance: Decimal!
+  requiredAmount: Decimal!
+}
+
+type NotFoundError { code: String! message: String! }
+
+type ForbiddenError { code: String! message: String! }
+
+type BulkResult {
+  succeeded: Int!
+  failed: Int!
+  errors: [BulkError!]!
+}
+
+type BulkError { id: String! message: String! }
+
+# ── Auth & Users ──────────────────────────────────────────────
+
+type User {
+  id: UUID!
+  email: String!
+  name: String!
+  phone: String
+  role: UserRole!
+  subscription: UserSubscription
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+type UserSubscription {
+  id: ID!
+  planType: String!
+  startedAt: DateTime!
+  expiresAt: DateTime
+  isActive: Boolean!
+  metadata: JSON
+}
+
+type StaffMember {
+  id: ID!
+  user: User!
+  permissions: [StaffPermission!]!
+  isActive: Boolean!
+  createdAt: DateTime!
+}
+
+type AuthPayload {
+  accessToken: String!
+  tokenType: String!
+  expiresAt: DateTime!
+  user: User!
+}
+
+type UserEdge { node: User! cursor: String! }
+type UserConnection { edges: [UserEdge!]! pageInfo: PageInfo! }
+
+type StaffEdge { node: StaffMember! cursor: String! }
+type StaffConnection { edges: [StaffEdge!]! pageInfo: PageInfo! }
+
+input LoginInput { email: String! password: String! }
+
+input RegisterInput {
+  email: String!
+  password: String!
+  name: String!
+  phone: String
+}
+
+input ResetPasswordInput { token: String! newPassword: String! }
+
+input UpdateProfileInput { name: String phone: String }
+
+input ChangePasswordInput { currentPassword: String! newPassword: String! }
+
+input InviteStaffInput {
+  email: String!
+  name: String!
+  permissions: [StaffPermission!]!
+}
+
+input UserFilter { role: UserRole search: String }
+input StaffFilter { isActive: Boolean }
+
+# ── Catalog ───────────────────────────────────────────────────
+
+type Product {
+  id: ID!
+  slug: String!
+  name: String!
+  description: String
+  basePriceUsd: Decimal!
+  material: String
+  productionDays: Int
+  designType: DesignType!
+  fulfillmentLocation: String
+  isActive: Boolean!
+  images: [ProductImage!]!
+  variants: [ProductVariant!]!
+  collections: [Collection!]!
+  tags: [String!]!
+  relatedProducts(limit: Int): [Product!]!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+type ProductVariant {
+  id: ID!
+  product: Product!
+  sku: String!
+  size: String
+  color: String
+  stockStatus: StockStatus!
+  sortOrder: Int!
+}
+
+type ProductImage {
+  id: ID!
+  url: String!
+  altText: String
+  sortOrder: Int!
+}
+
+type Collection {
+  id: ID!
+  name: String!
+  slug: String!
+  description: String
+  sortOrder: Int!
+  isActive: Boolean!
+  products(pagination: PaginationInput): ProductConnection!
+}
+
+type ProductEdge { node: Product! cursor: String! }
+type ProductConnection { edges: [ProductEdge!]! pageInfo: PageInfo! }
+
+input ProductFilter {
+  collectionSlug: String
+  tags: [String!]
+  designType: DesignType
+  fulfillmentLocation: String
+  isActive: Boolean
+  search: String
+}
+
+input CreateProductInput {
+  slug: String!
+  name: String!
+  description: String
+  basePriceUsd: Decimal!
+  material: String
+  productionDays: Int
+  designType: DesignType!
+  fulfillmentLocation: String
+}
+
+input UpdateProductInput {
+  name: String
+  description: String
+  basePriceUsd: Decimal
+  material: String
+  productionDays: Int
+  fulfillmentLocation: String
+  isActive: Boolean
+}
+
+input ProductVariantInput {
+  sku: String!
+  size: String
+  color: String
+  stockStatus: StockStatus
+  sortOrder: Int
+}
+
+input CollectionInput {
+  name: String!
+  slug: String!
+  description: String
+  sortOrder: Int
+  isActive: Boolean
+}
+
+# ── Designs ───────────────────────────────────────────────────
+
+type Design {
+  id: UUID!
+  user: User!
+  designSku: String!
+  product: Product!
+  status: DesignStatus!
+  currentVersion: Int!
+  reviewerNote: String
+  reviewedAt: DateTime
+  reviewedBy: User
+  deletedAt: DateTime
+  createdAt: DateTime!
+  updatedAt: DateTime!
+  versions: [DesignVersion!]!
+  currentFiles: [DesignFile!]!
+  files(versionNumber: Int): [DesignFile!]!
+}
+
+type DesignVersion {
+  id: ID!
+  design: Design!
+  versionNumber: Int!
+  status: DesignStatus!
+  reviewerNote: String
+  submittedAt: DateTime!
+  reviewedAt: DateTime
+  files: [DesignFile!]!
+}
+
+type DesignFile {
+  id: ID!
+  design: Design!
+  versionNumber: Int!
+  fileType: DesignFileType!
+  fileUrl: String!
+  fileSizeBytes: Int
+  mimeType: String
+  createdAt: DateTime!
+}
+
+type UploadPresignedUrl {
+  uploadUrl: String!
+  s3Key: String!
+  expiresAt: DateTime!
+}
+
+type DesignEdge { node: Design! cursor: String! }
+type DesignConnection { edges: [DesignEdge!]! pageInfo: PageInfo! }
+
+input UploadUrlInput {
+  filename: String!
+  mimeType: String!
+  fileType: DesignFileType!
+}
+
+input DesignFileInput {
+  s3Key: String!
+  fileType: DesignFileType!
+  fileSizeBytes: Int
+  mimeType: String
+}
+
+input CreateDesignInput {
+  designSku: String!
+  productId: ID!
+  files: [DesignFileInput!]!
+}
+
+input ResubmitDesignInput {
+  files: [DesignFileInput!]!
+  note: String
+}
+
+input ReviewDesignInput {
+  status: DesignStatus!
+  reviewerNote: String
+}
+
+input DesignFilter {
+  status: DesignStatus
+  productId: ID
+  search: String
+  includeDeleted: Boolean
+}
+
+# ── Orders ────────────────────────────────────────────────────
+
+type Order {
+  id: UUID!
+  store: Store
+  user: User!
+  externalOrderId: String
+  status: OrderStatus!
+  paymentStatus: PaymentStatus!
+  shippingMethod: ShippingMethod!
+  shippingAddress: Address!
+  billingAddress: Address
+  baseCostUsd: Decimal!
+  shippingFeeUsd: Decimal!
+  taxUsd: Decimal!
+  totalUsd: Decimal!
+  trackingNumber: String
+  trackingCarrier: String
+  notes: String
+  lineItems: [OrderLineItem!]!
+  paidAt: DateTime
+  shippedAt: DateTime
+  deliveredAt: DateTime
+  cancelledAt: DateTime
+  createdAt: DateTime!
+  updatedAt: DateTime!
+  canCancel: Boolean!
+  disputeDeadline: DateTime
+}
+
+type OrderLineItem {
+  id: ID!
+  order: Order!
+  productVariant: ProductVariant!
+  design: Design
+  designSkuSnapshot: String
+  designFileUrlSnapshot: String
+  quantity: Int!
+  unitPriceUsd: Decimal!
+  subtotalUsd: Decimal!
+}
+
+type OrderPreview {
+  lineItems: [PreviewLineItem!]!
+  baseCostUsd: Decimal!
+  shippingFeeUsd: Decimal!
+  taxUsd: Decimal!
+  totalUsd: Decimal!
+  shippingMethod: ShippingMethod!
+  estimatedDeliveryDays: Int
+}
+
+type PreviewLineItem {
+  productVariantId: ID!
+  designId: UUID
+  quantity: Int!
+  unitPriceUsd: Decimal!
+  subtotalUsd: Decimal!
+}
+
+type TrackingEvent {
+  timestamp: DateTime!
+  location: String
+  description: String!
+  status: String!
+}
+
+type ImportOrdersResult {
+  imported: Int!
+  failed: Int!
+  errors: [ImportError!]!
+}
+
+type ImportError { row: Int! message: String! }
+
+type OrderEdge { node: Order! cursor: String! }
+type OrderConnection { edges: [OrderEdge!]! pageInfo: PageInfo! }
+
+union CreateOrderResult = Order | InsufficientBalanceError | ValidationError
+
+input PreviewOrderInput {
+  lineItems: [LineItemInput!]!
+  shippingAddress: AddressInput!
+  shippingMethod: ShippingMethod!
+}
+
+input CreateOrderInput {
+  storeId: ID
+  externalOrderId: String
+  lineItems: [LineItemInput!]!
+  shippingAddress: AddressInput!
+  billingAddress: AddressInput
+  shippingMethod: ShippingMethod!
+  notes: String
+}
+
+input LineItemInput {
+  productVariantId: ID!
+  designId: UUID!
+  quantity: Int!
+}
+
+input OrderFilter {
+  status: OrderStatus
+  paymentStatus: PaymentStatus
+  storeId: ID
+  dateFrom: DateTime
+  dateTo: DateTime
+  search: String
+}
+
+input AdminOrderFilter {
+  userId: UUID
+  status: OrderStatus
+  paymentStatus: PaymentStatus
+  dateFrom: DateTime
+  dateTo: DateTime
+  search: String
+}
+
+# ── Wallet & Payments ─────────────────────────────────────────
+
+type WalletAccount {
+  id: UUID!
+  user: User!
+  balanceUsd: Decimal!
+  balanceHoldUsd: Decimal!
+  balanceAvailableUsd: Decimal!
+  limitDebitUsd: Decimal!
+  updatedAt: DateTime!
+  transactions(pagination: PaginationInput): WalletTransactionConnection!
+}
+
+type WalletTransaction {
+  id: UUID!
+  wallet: WalletAccount!
+  paymentTransaction: PaymentTransaction
+  order: Order
+  amountUsd: Decimal!
+  type: WalletMovementType!
+  description: String
+  createdAt: DateTime!
+}
+
+type PaymentTransaction {
+  id: UUID!
+  user: User!
+  type: TransactionType!
+  amountUsd: Decimal!
+  paymentMethod: PaymentMethod!
+  status: TransactionStatus!
+  externalRef: String
+  metadata: JSON
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+type TopUpQRCode {
+  qrCodeUrl: String!
+  bankAccount: String!
+  bankName: String!
+  memo: String!
+  amountUsd: Decimal!
+  expiresAt: DateTime!
+}
+
+type StripePaymentIntent {
+  clientSecret: String!
+  paymentIntentId: String!
+  amountUsd: Decimal!
+}
+
+type PayPalOrder {
+  orderId: String!
+  approvalUrl: String!
+  amountUsd: Decimal!
+}
+
+type WalletTransactionEdge { node: WalletTransaction! cursor: String! }
+type WalletTransactionConnection { edges: [WalletTransactionEdge!]! pageInfo: PageInfo! }
+
+type PaymentTransactionEdge { node: PaymentTransaction! cursor: String! }
+type PaymentTransactionConnection { edges: [PaymentTransactionEdge!]! pageInfo: PageInfo! }
+
+type WalletAccountEdge { node: WalletAccount! cursor: String! }
+type WalletAccountConnection { edges: [WalletAccountEdge!]! pageInfo: PageInfo! }
+
+input WalletTransactionFilter {
+  type: WalletMovementType
+  dateFrom: DateTime
+  dateTo: DateTime
+}
+
+# ── Stores ────────────────────────────────────────────────────
+
+type Store {
+  id: ID!
+  user: User!
+  platform: PlatformType!
+  shopUrl: String!
+  isActive: Boolean!
+  lastSyncedAt: DateTime
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+type StoreOAuthUrl {
+  authorizationUrl: String!
+  state: String!
+}
+
+type SyncResult {
+  syncedOrders: Int!
+  failedOrders: Int!
+  errors: [String!]!
+}
+
+type ShippingRate {
+  method: ShippingMethod!
+  priceUsd: Decimal!
+  estimatedDays: Int!
+  carrier: String
+}
+
+input ConnectStoreApiKeyInput {
+  platform: PlatformType!
+  shopUrl: String!
+  apiKey: String!
+  apiSecret: String
+}
+
+# ── Disputes ──────────────────────────────────────────────────
+
+type Dispute {
+  id: UUID!
+  order: Order!
+  reason: DisputeReason!
+  description: String!
+  evidenceUrls: [String!]!
+  status: DisputeStatus!
+  resolution: DisputeResolution
+  resolvedAt: DateTime
+  createdAt: DateTime!
+}
+
+input CreateDisputeInput {
+  reason: DisputeReason!
+  description: String!
+  evidenceUrls: [String!]!
+}
+
+# ── Notifications ─────────────────────────────────────────────
+
+type Notification {
+  id: UUID!
+  user: User!
+  type: NotificationType!
+  title: String!
+  body: String!
+  isRead: Boolean!
+  metadata: JSON
+  createdAt: DateTime!
+}
+
+type NotificationEdge { node: Notification! cursor: String! }
+type NotificationConnection { edges: [NotificationEdge!]! pageInfo: PageInfo! }
+
+# ── Content ───────────────────────────────────────────────────
+
+type BlogPost {
+  id: ID!
+  slug: String!
+  title: String!
+  content: String!
+  excerpt: String
+  author: User!
+  tags: [String!]!
+  thumbnailUrl: String
+  publishedAt: DateTime
+  isDraft: Boolean!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+type ContactMessage {
+  id: ID!
+  name: String!
+  email: String!
+  subject: String
+  message: String!
+  isRead: Boolean!
+  createdAt: DateTime!
+}
+
+type BlogPostEdge { node: BlogPost! cursor: String! }
+type BlogPostConnection { edges: [BlogPostEdge!]! pageInfo: PageInfo! }
+
+type ContactMessageEdge { node: ContactMessage! cursor: String! }
+type ContactMessageConnection { edges: [ContactMessageEdge!]! pageInfo: PageInfo! }
+
+input BlogPostFilter {
+  tags: [String!]
+  search: String
+  publishedOnly: Boolean
+}
+
+input BlogPostInput {
+  slug: String
+  title: String!
+  content: String!
+  excerpt: String
+  tags: [String!]
+  thumbnailUrl: String
+  publishedAt: DateTime
+}
+
+input ContactInput {
+  name: String!
+  email: String!
+  subject: String
+  message: String!
+}
+
+# ── Export ────────────────────────────────────────────────────
+
+type ExportJob {
+  id: UUID!
+  type: ExportType!
+  status: ExportStatus!
+  downloadUrl: String
+  expiresAt: DateTime
+  createdAt: DateTime!
+}
+
+type ExportJobEdge { node: ExportJob! cursor: String! }
+type ExportJobConnection { edges: [ExportJobEdge!]! pageInfo: PageInfo! }
+
+# ── Revenue Analytics ─────────────────────────────────────────
+
+type RevenueStats {
+  period: String!
+  totalOrders: Int!
+  totalRevenueUsd: Decimal!
+  totalShippingUsd: Decimal!
+  averageOrderValueUsd: Decimal!
+  topProducts: [ProductRevenue!]!
+}
+
+type ProductRevenue {
+  product: Product!
+  orderCount: Int!
+  revenueUsd: Decimal!
+}
+
+# ═════════════════════════════════════════════════════════════
+# ROOT TYPES
+# ═════════════════════════════════════════════════════════════
+
+type Query {
+  # ── Auth & Users ──────────────────────────────────────────
+  me: User! @auth
+  myStaff(filter: StaffFilter, pagination: PaginationInput): StaffConnection! @auth @hasRole(role: SELLER)
+  users(filter: UserFilter, pagination: PaginationInput): UserConnection! @auth @hasRole(role: ADMIN)
+  user(id: UUID!): User @auth @hasRole(role: ADMIN)
+
+  # ── Catalog (Public) ──────────────────────────────────────
+  products(filter: ProductFilter, pagination: PaginationInput): ProductConnection!
+  product(slug: String!): Product
+  productBySku(sku: String!): ProductVariant
+  collections(onlyActive: Boolean): [Collection!]!
+  collection(slug: String!): Collection
+  productTags: [String!]!
+
+  # ── Designs ───────────────────────────────────────────────
+  myDesigns(filter: DesignFilter, pagination: PaginationInput): DesignConnection! @auth
+  design(id: UUID!): Design @auth
+  pendingDesigns(pagination: PaginationInput): DesignConnection! @auth @hasRole(role: ADMIN)
+
+  # ── Orders ────────────────────────────────────────────────
+  myOrders(filter: OrderFilter, pagination: PaginationInput): OrderConnection! @auth
+  order(id: UUID!): Order @auth
+  previewOrder(input: PreviewOrderInput!): OrderPreview!
+  trackOrder(trackingNumber: String!): [TrackingEvent!]!
+  orders(filter: AdminOrderFilter, pagination: PaginationInput): OrderConnection! @auth @hasRole(role: ADMIN)
+
+  # ── Wallet ────────────────────────────────────────────────
+  myWallet: WalletAccount! @auth
+  myWalletTransactions(filter: WalletTransactionFilter, pagination: PaginationInput): WalletTransactionConnection! @auth
+  myPaymentTransactions(pagination: PaginationInput): PaymentTransactionConnection! @auth
+  walletAccounts(pagination: PaginationInput): WalletAccountConnection! @auth @hasRole(role: ADMIN)
+
+  # ── Stores ────────────────────────────────────────────────
+  myStores: [Store!]! @auth
+  store(id: ID!): Store @auth
+  shippingRates(country: String!, weightGrams: Int): [ShippingRate!]!
+
+  # ── Notifications ─────────────────────────────────────────
+  myNotifications(onlyUnread: Boolean, pagination: PaginationInput): NotificationConnection! @auth
+  unreadNotificationCount: Int! @auth
+
+  # ── Content (Public) ──────────────────────────────────────
+  blogPosts(filter: BlogPostFilter, pagination: PaginationInput): BlogPostConnection!
+  blogPost(slug: String!): BlogPost
+  blogTags: [String!]!
+  allBlogPosts(filter: BlogPostFilter, pagination: PaginationInput): BlogPostConnection! @auth @hasRole(role: ADMIN)
+  contactMessages(onlyUnread: Boolean, pagination: PaginationInput): ContactMessageConnection! @auth @hasRole(role: ADMIN)
+
+  # ── Export ────────────────────────────────────────────────
+  myExports(pagination: PaginationInput): ExportJobConnection! @auth
+
+  # ── Analytics ─────────────────────────────────────────────
+  myRevenueStats(from: DateTime!, to: DateTime!, groupBy: RevenueGroupBy!): [RevenueStats!]! @auth
+}
+
+type Mutation {
+  # ── Auth ──────────────────────────────────────────────────
+  login(input: LoginInput!): AuthPayload!
+  register(input: RegisterInput!): AuthPayload!
+  logout: Boolean! @auth
+  forgotPassword(email: String!): Boolean!
+  resetPassword(input: ResetPasswordInput!): Boolean!
+  refreshToken: AuthPayload! @auth
+  updateProfile(input: UpdateProfileInput!): User! @auth
+  changePassword(input: ChangePasswordInput!): Boolean! @auth
+
+  # ── Staff ─────────────────────────────────────────────────
+  inviteStaff(input: InviteStaffInput!): StaffMember! @auth @hasRole(role: SELLER)
+  updateStaffPermissions(staffId: ID!, permissions: [StaffPermission!]!): StaffMember! @auth @hasRole(role: SELLER)
+  revokeStaff(staffId: ID!): StaffMember! @auth @hasRole(role: SELLER)
+  reactivateStaff(staffId: ID!): StaffMember! @auth @hasRole(role: SELLER)
+
+  # ── Products (Admin) ──────────────────────────────────────
+  createProduct(input: CreateProductInput!): Product! @auth @hasRole(role: ADMIN)
+  updateProduct(id: ID!, input: UpdateProductInput!): Product! @auth @hasRole(role: ADMIN)
+  deleteProduct(id: ID!): Boolean! @auth @hasRole(role: ADMIN)
+  addProductVariant(productId: ID!, input: ProductVariantInput!): ProductVariant! @auth @hasRole(role: ADMIN)
+  updateProductVariant(id: ID!, input: ProductVariantInput!): ProductVariant! @auth @hasRole(role: ADMIN)
+  createCollection(input: CollectionInput!): Collection! @auth @hasRole(role: ADMIN)
+  updateCollection(id: ID!, input: CollectionInput!): Collection! @auth @hasRole(role: ADMIN)
+  addProductToCollection(productId: ID!, collectionId: ID!): Boolean! @auth @hasRole(role: ADMIN)
+  removeProductFromCollection(productId: ID!, collectionId: ID!): Boolean! @auth @hasRole(role: ADMIN)
+  setProductTags(productId: ID!, tags: [String!]!): Product! @auth @hasRole(role: ADMIN)
+
+  # ── Designs ───────────────────────────────────────────────
+  requestUploadUrl(input: UploadUrlInput!): UploadPresignedUrl! @auth
+  createDesign(input: CreateDesignInput!): Design! @auth
+  resubmitDesign(id: UUID!, input: ResubmitDesignInput!): Design! @auth
+  deleteDesign(id: UUID!): Boolean! @auth
+  reviewDesign(id: UUID!, input: ReviewDesignInput!): Design! @auth @hasRole(role: ADMIN)
+  bulkReviewDesigns(ids: [UUID!]!, status: DesignStatus!, reviewerNote: String): BulkResult! @auth @hasRole(role: ADMIN)
+
+  # ── Orders ────────────────────────────────────────────────
+  createOrder(input: CreateOrderInput!): CreateOrderResult! @auth
+  payOrder(orderId: UUID!): Order! @auth
+  cancelOrder(orderId: UUID!, reason: String): Order! @auth
+  updateOrderAddress(orderId: UUID!, shippingAddress: AddressInput!): Order! @auth
+  importOrders(file: Upload!): ImportOrdersResult! @auth
+  updateOrderStatus(orderId: UUID!, status: OrderStatus!, note: String): Order! @auth @hasRole(role: ADMIN)
+  updateOrderTracking(orderId: UUID!, trackingNumber: String!, carrier: String!): Order! @auth @hasRole(role: ADMIN)
+  bulkUpdateOrderStatus(ids: [UUID!]!, status: OrderStatus!): BulkResult! @auth @hasRole(role: ADMIN)
+
+  # ── Disputes ──────────────────────────────────────────────
+  createDispute(orderId: UUID!, input: CreateDisputeInput!): Dispute! @auth
+  resolveDispute(id: UUID!, resolution: DisputeResolution!, note: String): Dispute! @auth @hasRole(role: ADMIN)
+
+  # ── Wallet ────────────────────────────────────────────────
+  createTopUpQRCode(amountUsd: Decimal!): TopUpQRCode! @auth
+  createStripeTopUp(amountUsd: Decimal!): StripePaymentIntent! @auth
+  createPayPalTopUp(amountUsd: Decimal!): PayPalOrder! @auth
+  confirmPayPalTopUp(paypalOrderId: String!): PaymentTransaction! @auth
+  adjustWalletBalance(userId: UUID!, amountUsd: Decimal!, reason: String!): WalletTransaction! @auth @hasRole(role: ADMIN)
+
+  # ── Stores ────────────────────────────────────────────────
+  getStoreOAuthUrl(platform: PlatformType!): StoreOAuthUrl! @auth
+  connectStoreOAuth(platform: PlatformType!, code: String!, state: String!): Store! @auth
+  connectStoreApiKey(input: ConnectStoreApiKeyInput!): Store! @auth
+  disconnectStore(storeId: ID!): Boolean! @auth
+  syncStore(storeId: ID!): SyncResult! @auth
+  rotateWebhookSecret(storeId: ID!): Store! @auth
+
+  # ── Notifications ─────────────────────────────────────────
+  markNotificationRead(id: UUID!): Notification! @auth
+  markAllNotificationsRead: Int! @auth
+
+  # ── Content ───────────────────────────────────────────────
+  subscribeNewsletter(email: String!): Boolean!
+  unsubscribeNewsletter(email: String!): Boolean!
+  submitContact(input: ContactInput!): Boolean!
+  createBlogPost(input: BlogPostInput!): BlogPost! @auth @hasRole(role: ADMIN)
+  updateBlogPost(id: ID!, input: BlogPostInput!): BlogPost! @auth @hasRole(role: ADMIN)
+  publishBlogPost(id: ID!): BlogPost! @auth @hasRole(role: ADMIN)
+  unpublishBlogPost(id: ID!): BlogPost! @auth @hasRole(role: ADMIN)
+  deleteBlogPost(id: ID!): Boolean! @auth @hasRole(role: ADMIN)
+  markContactRead(id: ID!): ContactMessage! @auth @hasRole(role: ADMIN)
+
+  # ── Export ────────────────────────────────────────────────
+  requestExport(type: ExportType!, filter: JSON): ExportJob! @auth
+}
+
+type Subscription {
+  orderStatusUpdated(orderId: UUID!): Order! @auth
+  designReviewed(designId: UUID!): Design! @auth
+  walletBalanceUpdated: WalletAccount! @auth
+  newNotification: Notification! @auth
+  exportReady(jobId: UUID!): ExportJob! @auth
+  newOrderCreated: Order! @auth @hasRole(role: ADMIN)
+}
